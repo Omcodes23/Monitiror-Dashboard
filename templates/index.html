@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Montiror - System Monitoring Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body {
+            padding-top: 20px;
+            background-color: #f5f5f5;
+        }
+        .machine-card {
+            margin-bottom: 20px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .machine-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        .process-table {
+            font-size: 0.9rem;
+        }
+        .system-info {
+            margin-bottom: 20px;
+        }
+        .cpu-bar, .memory-bar {
+            height: 25px;
+            margin-bottom: 10px;
+        }
+        .last-seen {
+            font-size: 0.8rem;
+        }
+        .interval-control {
+            width: 120px;
+            display: inline-block;
+        }
+        .machine-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        .machine-name {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 1.1rem;
+            font-weight: 500;
+        }
+        .machine-status {
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            font-weight: 500;
+        }
+        .machine-status.online {
+            background-color: #e8f5e9;
+            color: #2e7d32;
+            border: 1px solid #a5d6a7;
+        }
+        .machine-status.offline {
+            background-color: #ffebee;
+            color: #c62828;
+            border: 1px solid #ef9a9a;
+        }
+        .machine-info {
+            font-size: 0.9rem;
+            color: #666;
+            margin-bottom: 10px;
+        }
+        .machine-info div {
+            margin-bottom: 4px;
+        }
+        .rename-btn {
+            background: none;
+            border: none;
+            color: #666;
+            cursor: pointer;
+            padding: 4px;
+            border-radius: 4px;
+            transition: all 0.2s;
+            font-size: 0.9rem;
+        }
+        .rename-btn:hover {
+            color: #333;
+            background: rgba(0,0,0,0.1);
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 1000;
+        }
+        .modal-content {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 280px;
+        }
+        .modal-content h2 {
+            margin-top: 0;
+            margin-bottom: 12px;
+            font-size: 1.2rem;
+        }
+        .modal-content input {
+            width: 100%;
+            padding: 6px;
+            margin-bottom: 12px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 0.9rem;
+        }
+        .modal-buttons {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+        }
+        .modal-buttons button {
+            padding: 6px 12px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.9rem;
+        }
+        .machine-status {
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            font-weight: 500;
+        }
+        .machine-status.online {
+            background-color: #e8f5e9;
+            color: #2e7d32;
+            border: 1px solid #a5d6a7;
+        }
+        .machine-status.offline {
+            background-color: #ffebee;
+            color: #c62828;
+            border: 1px solid #ef9a9a;
+        }
+        .last-seen-time {
+            color: #666;
+            font-size: 0.85rem;
+        }
+        .last-seen-time.online {
+            color: #2e7d32;
+        }
+        .last-seen-time.offline {
+            color: #c62828;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header class="pb-3 mb-4 border-bottom">
+            <div class="d-flex justify-content-between align-items-center">
+                <h1>Montiror Dashboard</h1>
+            </div>
+        </header>
+
+        <div class="row" id="machines-container">
+            <!-- Machines will be loaded here -->
+            <div class="col-12 text-center py-5">
+                <div class="spinner-border" role="status">
+                    <span class="visually-hidden">Loading...</span>
+                </div>
+                <p class="mt-2">Loading machines...</p>
+            </div>
+        </div>
+
+        <div id="machine-details" class="mt-4" style="display: none;">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 id="detail-hostname">Machine Details</h2>
+            </div>
+            
+            <div class="row system-info">
+                <div class="col-md-6">
+                    <div class="card">
+                        <div class="card-header">CPU Usage</div>
+                        <div class="card-body">
+                            <div class="progress cpu-bar">
+                                <div id="cpu-usage" class="progress-bar" role="progressbar" style="width: 0%"></div>
+                            </div>
+                            <p id="cpu-details">CPU Cores: N/A</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="card">
+                        <div class="card-header">Memory Usage</div>
+                        <div class="card-body">
+                            <div class="progress memory-bar">
+                                <div id="memory-usage" class="progress-bar" role="progressbar" style="width: 0%"></div>
+                            </div>
+                            <p id="memory-details">Memory: N/A</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span>Running Processes</span>
+                    <input type="text" id="process-search" class="form-control form-control-sm" style="width: 200px;" placeholder="Search processes...">
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-striped table-sm process-table">
+                            <thead>
+                                <tr>
+                                    <th>PID</th>
+                                    <th>Name</th>
+                                    <th>User</th>
+                                    <th>CPU %</th>
+                                    <th>Memory %</th>
+                                </tr>
+                            </thead>
+                            <tbody id="process-list">
+                                <!-- Processes will be loaded here -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Rename Dialog -->
+    <div id="renameDialog" class="modal">
+        <div class="modal-content">
+            <h2>Rename Device</h2>
+            <form id="renameForm" onsubmit="event.preventDefault(); renameDevice();">
+                <input type="text" id="newDeviceName" placeholder="Enter new device name" required>
+                <div class="modal-buttons">
+                    <button type="submit" id="saveRenameBtn" class="btn btn-primary">Save</button>
+                    <button type="button" class="btn btn-secondary" onclick="closeRenameDialog()">Cancel</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        let selectedMachineId = null;
+        let machines = [];
+        let refreshTimer = null;
+        const REFRESH_INTERVAL = 2000; // Fixed 2-second refresh interval
+        let currentRenameMachineId = null;
+        let isRenaming = false; // Flag to prevent double submissions
+        
+        // Initialize the page
+        document.addEventListener('DOMContentLoaded', () => {
+            // Load machines immediately
+            loadMachines();
+            
+            // Set up process search
+            document.getElementById('process-search').addEventListener('input', filterProcesses);
+            
+            // Start auto-refresh with fixed interval
+            startAutoRefresh();
+
+            // Add form submit handler
+            document.getElementById('renameForm').addEventListener('submit', function(e) {
+                e.preventDefault();
+                if (!isRenaming) {
+                    renameDevice();
+                }
+            });
+
+            // Add enter key handler for the input
+            document.getElementById('newDeviceName').addEventListener('keypress', function(e) {
+                if (e.key === 'Enter' && !isRenaming) {
+                    e.preventDefault();
+                    renameDevice();
+                }
+            });
+        });
+        
+        function startAutoRefresh() {
+            // Clear any existing refresh timer
+            if (refreshTimer) {
+                clearInterval(refreshTimer);
+            }
+            
+            // Start new refresh timer
+            refreshTimer = setInterval(() => {
+                try {
+                    performRefresh();
+                } catch (error) {
+                    console.error('Error in refresh timer:', error);
+                }
+            }, REFRESH_INTERVAL);
+        }
+        
+        function performRefresh() {
+            // This function performs the actual refresh operations
+            if (!isRenaming) { // Don't refresh if rename is in progress
+                // Use Promise.all to handle both async operations
+                Promise.all([
+                    loadMachines(),
+                    selectedMachineId ? loadMachineDetails(selectedMachineId) : Promise.resolve()
+                ]).catch(error => {
+                    console.error('Error during refresh:', error);
+                });
+            }
+        }
+        
+        async function loadMachines() {
+            try {
+                // Use a timestamp to prevent caching
+                const timestamp = new Date().getTime();
+                const response = await fetch(`/api/machines?t=${timestamp}`);
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const data = await response.json();
+                machines = data;
+                displayMachines(data);
+                return data; // Return the data for Promise.all
+            } catch (error) {
+                console.error('Error loading machines:', error);
+                document.getElementById('machines-container').innerHTML = `
+                    <div class="col-12 text-center py-5">
+                        <div class="alert alert-danger">Error loading machines. Please try again.</div>
+                    </div>
+                `;
+                throw error; // Re-throw for Promise.all
+            }
+        }
+        
+        function displayMachines(machines) {
+            const container = document.getElementById('machines-container');
+            
+            if (machines.length === 0) {
+                container.innerHTML = `
+                    <div class="col-12 text-center py-5">
+                        <div class="alert alert-info">No machines reporting data. Make sure agents are running.</div>
+                    </div>
+                `;
+                return;
+            }
+            
+            container.innerHTML = machines.map(machine => {
+                const lastSeen = new Date(machine.last_seen * 1000).toLocaleString();
+                const timeSince = Math.round((Date.now()/1000) - machine.last_seen);
+                const statusClass = machine.status;
+                const timeAgo = timeSince < 60 ? `${timeSince} seconds ago` : 
+                               timeSince < 3600 ? `${Math.floor(timeSince/60)} minutes ago` :
+                               `${Math.floor(timeSince/3600)} hours ago`;
+                
+                return `
+                    <div class="col-md-4">
+                        <div class="card machine-card ${selectedMachineId === machine.machine_id ? 'border-primary' : ''}" 
+                             data-machine-id="${machine.machine_id}">
+                            <div class="card-body">
+                                <div class="machine-header">
+                                    <div class="machine-name">
+                                        <span class="display-name">${machine.display_name}</span>
+                                        <button class="rename-btn" onclick="event.stopPropagation(); showRenameDialog('${machine.machine_id}', '${machine.display_name}')">
+                                            <i class="fas fa-pencil-alt"></i>
+                                        </button>
+                                        <button class="delete-btn" onclick="event.stopPropagation(); deleteMachine('${machine.machine_id}')">
+                                            <i class="fas fa-trash-alt"></i>
+                                        </button>
+                                    </div>
+                                    <div class="machine-status ${statusClass}">
+                                        ${statusClass.charAt(0).toUpperCase() + statusClass.slice(1)}
+                                    </div>
+                                </div>
+                                <div class="machine-info">
+                                    <div><strong>Hostname:</strong> ${machine.hostname}</div>
+                                    <div><strong>Platform:</strong> ${machine.platform}</div>
+                                    <div>
+                                        <strong>Last Seen:</strong> 
+                                        <span class="last-seen-time ${statusClass}">${timeAgo}</span>
+                                    </div>
+                                    <div><strong>Update Interval:</strong> ${machine.interval || 'N/A'}s</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            // Add click handlers after creating the cards
+            document.querySelectorAll('.machine-card').forEach(card => {
+                card.addEventListener('click', (e) => {
+                    if (!e.target.closest('.rename-btn')) {
+                        selectMachine(card.dataset.machineId);
+                    }
+                });
+            });
+        }
+        
+        function selectMachine(machineId) {
+            selectedMachineId = machineId;
+            displayMachines(machines); // Refresh to show selection
+            loadMachineDetails(machineId);
+        }
+        
+        async function loadMachineDetails(machineId) {
+            try {
+                // Add timestamp to prevent caching
+                const timestamp = new Date().getTime();
+                const response = await fetch(`/api/machine/${machineId}?t=${timestamp}`);
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const data = await response.json();
+                displayMachineDetails(data);
+            } catch (error) {
+                console.error('Error loading machine details:', error);
+            }
+        }
+        
+        function displayMachineDetails(data) {
+            const detailsDiv = document.getElementById('machine-details');
+            detailsDiv.style.display = 'block';
+            
+            // Update system info
+            document.getElementById('detail-hostname').textContent = data.system.hostname;
+            
+            const cpuUsage = data.system.cpu_usage;
+            document.getElementById('cpu-usage').style.width = `${cpuUsage}%`;
+            document.getElementById('cpu-usage').textContent = `${cpuUsage.toFixed(1)}%`;
+            document.getElementById('cpu-details').textContent = `CPU Cores: ${data.system.cpu_count}`;
+            
+            const memoryTotal = formatBytes(data.system.memory_total);
+            const memoryAvailable = formatBytes(data.system.memory_available);
+            const memoryUsed = data.system.memory_total - data.system.memory_available;
+            const memoryPercentage = (memoryUsed / data.system.memory_total * 100).toFixed(1);
+            
+            document.getElementById('memory-usage').style.width = `${memoryPercentage}%`;
+            document.getElementById('memory-usage').textContent = `${memoryPercentage}%`;
+            document.getElementById('memory-details').textContent = 
+                `Memory: ${formatBytes(memoryUsed)} used of ${memoryTotal} (${memoryAvailable} available)`;
+            
+            // Update process list
+            displayProcesses(data.processes);
+        }
+        
+        function displayProcesses(processes) {
+            // Sort processes by CPU usage (highest first)
+            processes.sort((a, b) => b.cpu_percent - a.cpu_percent);
+            
+            const processList = document.getElementById('process-list');
+            processList.innerHTML = processes.map(proc => `
+                <tr class="process-row">
+                    <td>${proc.pid}</td>
+                    <td>${proc.name}</td>
+                    <td>${proc.username || 'N/A'}</td>
+                    <td>${proc.cpu_percent.toFixed(1)}%</td>
+                    <td>${proc.memory_percent.toFixed(1)}%</td>
+                </tr>
+            `).join('');
+            
+            // Apply any existing filter
+            filterProcesses();
+        }
+        
+        function filterProcesses() {
+            const searchTerm = document.getElementById('process-search').value.toLowerCase();
+            const rows = document.querySelectorAll('.process-row');
+            
+            rows.forEach(row => {
+                const text = row.textContent.toLowerCase();
+                row.style.display = text.includes(searchTerm) ? '' : 'none';
+            });
+        }
+        
+        function formatBytes(bytes) {
+            if (bytes === 0) return '0 Bytes';
+            const k = 1024;
+            const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+        }
+
+        function showRenameDialog(machineId, currentName) {
+            event.stopPropagation();  // Prevent card click
+            console.log('Opening rename dialog for machine:', machineId, 'current name:', currentName);
+            currentRenameMachineId = machineId;
+            isRenaming = false; // Reset rename flag
+            const dialog = document.getElementById('renameDialog');
+            const input = document.getElementById('newDeviceName');
+            input.value = currentName;
+            dialog.style.display = 'block';
+            input.focus();
+            input.select();  // Select all text for easy editing
+        }
+
+        function closeRenameDialog() {
+            const dialog = document.getElementById('renameDialog');
+            dialog.style.display = 'none';
+            currentRenameMachineId = null;
+            isRenaming = false; // Reset rename flag
+        }
+
+        async function renameDevice() {
+            if (isRenaming) {
+                console.log('Rename already in progress, ignoring request');
+                return;
+            }
+
+            console.log('renameDevice function called');
+            if (!currentRenameMachineId) {
+                console.error('No machine ID selected for rename');
+                return;
+            }
+            
+            const newName = document.getElementById('newDeviceName').value.trim();
+            console.log('New name:', newName);
+            
+            if (!newName) {
+                alert('Device name cannot be empty');
+                return;
+            }
+
+            isRenaming = true; // Set flag to prevent double submission
+            const saveButton = document.getElementById('saveRenameBtn');
+            saveButton.disabled = true; // Disable button during rename
+            saveButton.textContent = 'Saving...';
+            
+            try {
+                console.log('Sending rename request to server...');
+                const response = await fetch('/api/rename_device', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        machine_id: currentRenameMachineId,
+                        new_name: newName
+                    })
+                });
+                
+                console.log('Server response status:', response.status);
+                const data = await response.json();
+                console.log('Server response data:', data);
+                
+                if (response.ok) {
+                    console.log('Rename successful');
+                    
+                    // Update all device names in the UI
+                    if (data.device_names) {
+                        Object.entries(data.device_names).forEach(([machineId, name]) => {
+                            const machineCard = document.querySelector(`[data-machine-id="${machineId}"]`);
+                            if (machineCard) {
+                                const displayName = machineCard.querySelector('.display-name');
+                                if (displayName) {
+                                    displayName.textContent = name;
+                                    console.log(`Updated display name for ${machineId} to ${name}`);
+                                }
+                            }
+                        });
+                    }
+                    
+                    closeRenameDialog();
+                    
+                    // Refresh the machines list to ensure everything is in sync
+                    try {
+                        await loadMachines();
+                        console.log('Machines list refreshed after rename');
+                    } catch (error) {
+                        console.error('Error refreshing machines list:', error);
+                    }
+                } else {
+                    console.error('Rename failed:', data.error || 'Unknown error');
+                    alert(data.error || 'Failed to rename device');
+                }
+            } catch (error) {
+                console.error('Error during rename:', error);
+                alert('Error renaming device: ' + error.message);
+            } finally {
+                isRenaming = false; // Reset flag
+                saveButton.disabled = false; // Re-enable button
+                saveButton.textContent = 'Save';
+            }
+        }
+
+        // Close dialog when clicking outside
+        window.onclick = function(event) {
+            const dialog = document.getElementById('renameDialog');
+            if (event.target === dialog) {
+                closeRenameDialog();
+            }
+        }
+
+        // Close dialog on escape key
+        document.addEventListener('keydown', function(event) {
+            if (event.key === 'Escape') {
+                closeRenameDialog();
+            }
+        });
+
+        function deleteMachine(machineId) {
+            if (confirm('Are you sure you want to delete this machine?')) {
+                fetch('/api/delete_machine', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ machine_id: machineId })
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.status === 'success') {
+                        alert('Machine deleted successfully.');
+                        loadMachines(); // Refresh the machine list
+                    } else {
+                        alert('Failed to delete machine: ' + (data.error || 'Unknown error'));
+                    }
+                })
+                .catch(error => {
+                    console.error('Error deleting machine:', error);
+                    alert('Error deleting machine: ' + error.message);
+                });
+            }
+        }
+    </script>
+</body>
+</html>
